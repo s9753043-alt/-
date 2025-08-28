@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>國軍迷因實驗（5組隨機順序 × 每組2選1）</title>
+  <style>
+    body{font-family:system-ui,"Noto Sans TC",sans-serif;background:#f5f7fa;margin:0;padding:20px;}
+    .card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.1);padding:20px;max-width:900px;margin:auto;}
+    h1{margin-top:0;font-size:22px;}
+    .imgbox{display:flex;justify-content:center;margin:15px 0;}
+    .imgbox img{max-width:100%;border-radius:8px;}
+    .question{margin:12px 0;padding:10px;background:#f0f3f8;border-radius:8px;}
+    .options{display:flex;gap:12px;margin-top:8px;flex-wrap:wrap;}
+    .btn{background:#0b6bff;color:#fff;padding:10px 16px;border:none;border-radius:8px;cursor:pointer;}
+    .btn:disabled{opacity:.5;cursor:not-allowed;}
+    .intro{background:#eef5ff;padding:15px;border-radius:8px;margin-bottom:20px;}
+    .actions{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
+    .muted{color:#607089;font-size:12px}
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+  <script>
+    // === EmailJS 設定（把下面三個值填上就能用） ===
+    const EMAILJS = {
+      enabled: true,
+      serviceId: "service_3mrh5hs",   // ← 在 EmailJS 介面複製
+      templateId: "template_txyzagh", // ← 在 EmailJS 介面複製
+      publicKey: "8G1YpC6kT89tEkox5"     // ← 在 EmailJS 介面複製（Public Key）
+    };
+    // 寄件目標：固定寄到你的信箱（如需改成模板固定收件人，也可移除這行並在模板內設定）
+    const RECIPIENT_EMAIL = "s9753043@gmail.com";
+  </script>
+</head>
+<body>
+  <div class="card">
+    <h1>國軍迷因實驗</h1>
+    <div id="intro" class="intro">
+      <p>親愛的受測者您好：</p>
+      <p>本問卷旨在瞭解您對軍事迷因圖片的直覺感受，以協助後續學術研究之素材篩選。問卷會出現5張迷因圖片與相關題項，請您依個人感受填答，無對錯之分，全程不超過10分鐘。</p>
+      <p>※所有內容僅供研究使用，絕不揭露個人資訊。再次感謝您的協助！</p>
+      <div class="question"><label>1. 您的年齡：<input type="number" id="age" min="10" max="99" style="width:90px"></label></div>
+      <div class="question">
+        <div>2. 您的性別：</div>
+        <label><input type="radio" name="gender" value="男"> 男</label>
+        <label><input type="radio" name="gender" value="女"> 女</label>
+        <label><input type="radio" name="gender" value="其他"> 其他</label>
+        <label><input type="radio" name="gender" value="不願透露"> 不願透露</label>
+      </div>
+      <button class="btn" onclick="start()">開始實驗</button>
+    </div>
+
+    <div id="experiment" style="display:none"></div>
+    <div class="actions"><button class="btn" id="nextBtn" style="display:none" onclick="nextTrial()">下一題</button></div>
+
+    <div id="finish" style="display:none">
+      <h3>感謝完成作答！</h3>
+      <div class="actions">
+        <button class="btn" onclick="downloadCSV()">下載 CSV</button>
+        <button class="btn" onclick="copyJSON()">複製 JSON</button>
+        <button class="btn" onclick="resetAll()">重新開始</button>
+      </div>
+      <p class="muted">下方為此次作答的 JSON 結果（可直接複製備份）。</p>
+      <pre id="jsonOut" style="white-space:pre-wrap;background:#0e1118;color:#d7e3ff;padding:12px;border-radius:8px;max-height:320px;overflow:auto"></pre>
+    </div>
+  </div>
+
+<script>
+  // 圖片配對（請把 10 張圖片跟本檔放同資料夾）
+  const pairs = [
+    {id:'第1組', A:'第1組a.png', B:'第1組b.png'},
+    {id:'第2組', A:'第2組a.png', B:'第2組b.png'},
+    {id:'第3組', A:'第3組a.png', B:'第3組b.png'},
+    {id:'第4組', A:'第4組a.png', B:'第4組b.png'},
+    {id:'第5組', A:'第5組a.png', B:'第5組b.png'},
+  ];
+
+  const ITEMS = [
+    '這張迷因圖是關於國軍對自己的嘲諷。',
+    '這張迷因圖以自我嘲笑的方式呈現國軍內部的某些缺陷。',
+    '這張迷因圖的嘲諷對象為「國軍」，而非他人或外部對象。'
+  ];
+
+  let schedule=[], trialIndex=-1, answers=[], participant={};
+
+  function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+  function csvCell(s){ if(s==null) return ""; return '"'+String(s).replace(/"/g,'""')+'"' }
+
+  function buildCsv(){
+    const header=['participantAge','participantGender','order','pairId','shown','Q1','Q2','Q3','imageUrl'];
+    const lines=[header.join(',')];
+    answers.forEach(a=>{
+      lines.push([
+        csvCell(participant.age),
+        csvCell(participant.gender),
+        a.order,
+        csvCell(a.pairId),
+        a.shown,
+        a.responses[0],
+        a.responses[1],
+        a.responses[2],
+        csvCell(a.url)
+      ].join(','));
+    });
+    return lines.join('\\n');
+  }
+
+  function start(){
+    const age=document.getElementById('age').value?.trim();
+    const gender=document.querySelector('input[name=gender]:checked')?.value;
+    if(!age||!gender){alert('請填寫年齡與性別');return;}
+    participant={age,gender,startedAt:new Date().toISOString()};
+
+    schedule = shuffle([0,1,2,3,4]).map((idx,k)=>{
+      const side = Math.random()<0.5?'A':'B';
+      return {order:k+1,pairId:pairs[idx].id,shown:side,url:pairs[idx][side]};
+    });
+    trialIndex=-1; answers=[];
+
+    document.getElementById('intro').style.display='none';
+    document.getElementById('experiment').style.display='block';
+    document.getElementById('nextBtn').style.display='inline-block';
+    nextTrial();
+  }
+
+  function renderTrial(){
+    const t = schedule[trialIndex];
+    const box = document.getElementById('experiment');
+    box.innerHTML = '<div class="imgbox"><img src="'+t.url+'" alt="stimulus"></div>';
+    ITEMS.forEach((q,qi)=>{
+      const div=document.createElement('div');
+      div.className='question';
+      div.innerHTML='<div>'+q+'</div>';
+      const opts=document.createElement('div'); opts.className='options';
+      ["非常同意","同意","沒意見","不同意","非常不同意"].forEach((lab,i)=>{
+        const label=document.createElement('label');
+        label.innerHTML='<input type="radio" name="q'+qi+'" value="'+(i+1)+'"> '+lab;
+        opts.appendChild(label);
+      });
+      div.appendChild(opts); box.appendChild(div);
+    });
+  }
+
+  function nextTrial(){
+    if(trialIndex>=0){
+      const resp=[];
+      for(let qi=0;qi<ITEMS.length;qi++){
+        const v=document.querySelector('input[name="q'+qi+'"]:checked');
+        if(!v){alert('請完成所有題目');return;}
+        resp.push(+v.value);
+      }
+      answers.push({order:schedule[trialIndex].order,pairId:schedule[trialIndex].pairId,shown:schedule[trialIndex].shown,url:schedule[trialIndex].url,responses:resp});
+    }
+    trialIndex++;
+    if(trialIndex<5){
+      renderTrial();
+      document.getElementById('nextBtn').textContent = (trialIndex===4?'送出':'下一題');
+    }else{
+      finish();
+    }
+  }
+
+  async function finish(){
+    const payload = {participant,answers,schedule,completedAt:new Date().toISOString()};
+    document.getElementById('experiment').style.display='none';
+    document.getElementById('finish').style.display='block';
+    document.getElementById('jsonOut').textContent = JSON.stringify(payload,null,2);
+    document.getElementById('nextBtn').style.display='none';
+
+    try{
+      if(!(EMAILJS.enabled && EMAILJS.serviceId && EMAILJS.templateId && EMAILJS.publicKey)){
+        throw new Error("EmailJS 未設定");
+      }
+      emailjs.init({ publicKey: EMAILJS.publicKey });
+      const res = await emailjs.send(EMAILJS.serviceId, EMAILJS.templateId, {
+        to_email: RECIPIENT_EMAIL,
+        subject: "迷因實驗作答回傳",
+        participant_age: participant.age,
+        participant_gender: participant.gender,
+        answers_csv: buildCsv(),
+        json: JSON.stringify(payload)
+      });
+      console.log("EmailJS sent:", res.status);
+    }catch(err){
+      console.error("EmailJS error:", err);
+      alert("已完成提交，但寄信服務尚未設定好（或失敗）。請在頁面下載 CSV 或複製 JSON 作備份。");
+    }
+  }
+
+  function downloadCSV(){
+    const csv = buildCsv();
+    const blob=new Blob(["\uFEFF"+csv],{type:'text/csv;charset=utf-8;'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a'); a.href=url; a.download='meme_experiment_'+ts()+'.csv'; a.click();
+    URL.revokeObjectURL(url);
+  }
+  function copyJSON(){
+    const txt=document.getElementById('jsonOut').textContent;
+    navigator.clipboard.writeText(txt); alert('JSON 已複製到剪貼簿');
+  }
+  function resetAll(){ location.reload(); }
+  function ts(){ const d=new Date(),p=n=>String(n).padStart(2,'0'); return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'_'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds()); }
+</script>
+</body>
+</html>
